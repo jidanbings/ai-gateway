@@ -333,21 +333,22 @@
   .field { margin-bottom:13px; }
   .field label { display:block; font-size:12.5px; font-weight:600; margin-bottom:6px; }
   .input-wrap { position:relative; }
-  .input-wrap input { padding-right:64px; }
+  .input-wrap input { padding-right:78px; }
   .input-wrap input, .dlg-body input {
     font:inherit; font-size:13px; color:var(--fg); background:var(--surface);
     border:1.5px solid var(--border-strong); border-radius:11px; padding:9px 11px; width:100%;
     transition:border-color .15s var(--ease), box-shadow .15s var(--ease);
   }
-  .dlg-body .input-wrap input { padding-right:64px; }
+  .dlg-body .input-wrap input { padding-right:78px; }
   .dlg-body input:hover { border-color:var(--fg-dim); }
   .dlg-body input:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 4px var(--accent-soft); }
   .pw-toggle {
     position:absolute; right:5px; top:50%; transform:translateY(-50%);
-    border:0; background:transparent; color:var(--fg-dim); padding:5px 8px; font-size:11.5px;
-    border-radius:7px; font-weight:500;
+    z-index:2; min-width:54px; height:34px; padding:0 11px;
+    border:1px solid var(--border); background:var(--surface-2); color:var(--fg-muted);
+    font-size:12px; font-weight:600; border-radius:9px; line-height:1;
   }
-  .pw-toggle:hover { color:var(--accent); background:var(--accent-tint); }
+  .pw-toggle:hover:not(:disabled) { color:var(--accent); background:var(--accent-tint); border-color:color-mix(in srgb, var(--accent) 28%, transparent); }
   .login-err, .login-msg {
     color:var(--err); background:var(--err-soft); border:1px solid color-mix(in srgb, var(--err) 28%, transparent);
     padding:9px 11px; border-radius:10px; font-size:12px; line-height:1.5; margin-top:4px;
@@ -592,7 +593,7 @@
       <label for="token">管理令牌</label>
       <div class="input-wrap">
         <input id="token" type="password" autocomplete="current-password" placeholder="请输入管理令牌">
-        <button type="button" class="pw-toggle" id="pwToggle" aria-label="显示令牌" title="显示/隐藏令牌">显示</button>
+        <button type="button" class="pw-toggle" id="pwToggle" aria-label="显示令牌" aria-pressed="false" title="显示/隐藏令牌">显示</button>
       </div>
     </div>
     <div class="login-msg hidden" id="loginMsg"></div>
@@ -916,6 +917,8 @@
     tokenInput.value = '';
     tokenInput.type = 'password';
     pwToggle.textContent = '显示';
+    pwToggle.setAttribute('aria-label', '显示令牌');
+    pwToggle.setAttribute('aria-pressed', 'false');
     loginBtn.disabled = false;
     loginBtn.textContent = '登录';
     if (!modal.open) modal.showModal();
@@ -976,11 +979,13 @@
   var dlgCancel = $('#dlgCancel');
   if (dlgCancel) dlgCancel.addEventListener('click', closeLogin);
   if (pwToggle) {
-    pwToggle.addEventListener('click', function () {
+    pwToggle.addEventListener('click', function (e) {
+      e.stopPropagation();
       var showing = tokenInput.type === 'password';
       tokenInput.type = showing ? 'text' : 'password';
       pwToggle.textContent = showing ? '隐藏' : '显示';
-      tokenInput.focus();
+      pwToggle.setAttribute('aria-label', showing ? '隐藏令牌' : '显示令牌');
+      pwToggle.setAttribute('aria-pressed', showing ? 'true' : 'false');
     });
   }
   if (tokenInput) tokenInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') doLogin(); });
