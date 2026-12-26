@@ -286,6 +286,184 @@ export function upstreamErrorHint(status: number): string | undefined {
 /** 探测结果里最多返回的模型数，避免超大列表拖垮界面 */
 const PROBE_MODEL_LIMIT = 1000;
 
+/** Cloudflare Workers AI 的 OpenAI 兼容端点路径：/client/v4/accounts/<id>/ai/v1 */
+const CLOUDFLARE_AI_BASE_RE = /^\/client\/v4\/accounts\/([^/]+)\/ai\/v1\/?$/;
+
+function workersAiAccountId(baseUrl: string): string | null {
+  try {
+    const url = new URL(baseUrl.trim());
+    if (url.hostname.toLowerCase() !== 'api.cloudflare.com') return null;
+    const match = CLOUDFLARE_AI_BASE_RE.exec(url.pathname.replace(/\/+$/, ''));
+    return match?.[1] ? decodeURIComponent(match[1]) : null;
+  } catch {
+    return null;
+  }
+}
+
+function cloudflareErrorText(errors: unknown): string {
+  if (!Array.isArray(errors)) return '';
+  const parts: string[] = [];
+  for (const item of errors) {
+    if (!item || typeof item !== 'object') continue;
+    const message = (item as Record<string, unknown>).message;
+    if (typeof message === 'string' && message) parts.push(message);
+  }
+  return parts.join('; ');
+}
+
+/**
+ * Cloudflare Workers AI 的 OpenAI 兼容端点不提供 /v1/models（实测返回 405）。
+ * 探测失败时改用它自己的模型目录接口补上，这样「获取模型」按钮仍然可用：
+ *   GET /client/v4/accounts/{account_id}/ai/models/search
+ * 目录里混有图像、语音等任务，只保留网关能代理的文本生成 / 向量模型。
+ */
+async function probeWorkersAiCatalog(
+  baseUrl: string,
+  apiKey: string,
+  timeoutMs: number,
+  started: number,
+): Promise<ProbeResult | null> {
+  const accountId = workersAiAccountId(baseUrl);
+  if (!accountId) return null;
+
+  const base = { status: 0, latency_ms: 0, models: [] as string[], truncated: false };
+  const seen = new Set<string>();
+  const perPage = 100;
+  const maxPages = 10;
+  let lastStatus = 0;
+  let fetched = 0;
+  let total: number | null = null;
+
+  for (let page = 1; page <= maxPages; page++) {
+    let res: Response;
+    try {
+      res = await fetch(
+        `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/models/search?per_page=${perPage}&page=${page}`,
+        {
+          method: 'GET',
+          headers: { accept: 'application/json', authorization: `Bearer ${apiKey}` },
+          signal: AbortSignal.timeout(Math.max(1000, Math.min(timeoutMs, 10_000))),
+        },
+      );
+    } catch (err) {
+      const aborted = err instanceof Error && err.name === 'TimeoutError';
+      return {
+        ...base,
+        latency_ms: Date.now() - started,
+        ok: false,
+        reason: 'network_error',
+        message: aborted
+          ? '读取 Cloudflare Workers AI 模型目录超时'
+          : `读取 Cloudflare Workers AI 模型目录失败：${
+              err instanceof Error ? err.message : String(err)
+            }`,
+      };
+    }
+
+    lastStatus = res.status;
+    const text = await res.text().catch(() => '');
+    if (!res.ok) {
+      if (res.status === 401) {
+        return {
+          ...base,
+          status: res.status,
+          latency_ms: Date.now() - started,
+          ok: false,
+          reason: 'auth_failed',
+          message:
+            'Cloudflare API Token 被拒绝（401）：请确认 Token 有效，并且有 Workers AI 权限',
+        };
+      }
+      if (res.status === 403) {
+        return {
+          ...base,
+          status: res.status,
+          latency_ms: Date.now() - started,
+          ok: false,
+          reason: 'forbidden',
+          message: `Cloudflare API Token 无权读取模型目录（403）：${text.slice(0, 200)}`,
+        };
+      }
+      return {
+        ...base,
+        status: res.status,
+        latency_ms: Date.now() - started,
+        ok: false,
+        reason: 'bad_status',
+        message: `读取 Cloudflare Workers AI 模型目录失败（HTTP ${res.status}）：${text.slice(0, 300)}`,
+        hint: upstreamErrorHint(res.status),
+      };
+    }
+
+    let parsed: Record<string, unknown> | null = null;
+    try {
+      parsed = JSON.parse(text) as Record<string, unknown>;
+    } catch {
+      parsed = null;
+    }
+    if (!parsed) {
+      return {
+        ...base,
+        status: res.status,
+        latency_ms: Date.now() - started,
+        ok: false,
+        reason: 'bad_status',
+        message: 'Cloudflare 模型目录返回的不是合法 JSON',
+      };
+    }
+    if (parsed.success === false) {
+      const detail = cloudflareErrorText(parsed.errors);
+      return {
+        ...base,
+        status: res.status,
+        latency_ms: Date.now() - started,
+        ok: false,
+        reason: 'bad_status',
+        message: `Cloudflare 模型目录返回失败：${detail || text.slice(0, 200)}`,
+      };
+    }
+
+    const items = Array.isArray(parsed.result) ? parsed.result : [];
+    fetched += items.length;
+    const info = parsed.result_info && typeof parsed.result_info === 'object'
+      ? (parsed.result_info as Record<string, unknown>)
+      : null;
+    if (typeof info?.total_count === 'number') total = info.total_count;
+
+    for (const raw of items) {
+      if (!raw || typeof raw !== 'object') continue;
+      const item = raw as Record<string, unknown>;
+      const name = typeof item.name === 'string' ? item.name.trim() : '';
+      if (!name) continue;
+      const task = item.task && typeof item.task === 'object'
+        ? (item.task as Record<string, unknown>)
+        : null;
+      const taskName = typeof task?.name === 'string' ? task.name : '';
+      if (taskName !== '' && !/text generation|text embedding/i.test(taskName)) continue;
+      seen.add(name);
+    }
+
+    if (items.length === 0) break;
+    if (total !== null && fetched >= total) break;
+    if (total === null && items.length < perPage) break;
+  }
+
+  const models = [...seen].sort((a, b) => a.localeCompare(b));
+  const truncated = models.length > PROBE_MODEL_LIMIT;
+  return {
+    ok: true,
+    status: lastStatus,
+    latency_ms: Date.now() - started,
+    models: truncated ? models.slice(0, PROBE_MODEL_LIMIT) : models,
+    truncated,
+    reason: 'ok',
+    message:
+      models.length === 0
+        ? '连接正常，但 Cloudflare 目录里没有文本生成 / 向量模型'
+        : `连接正常，从 Cloudflare Workers AI 目录读取到 ${models.length} 个模型`,
+  };
+}
+
 /**
  * 探测上游：调用 /models 验证地址与密钥，并返回可用模型名。
  *
@@ -361,6 +539,9 @@ export async function probeModels(
     };
   }
   if (res.status === 404 || res.status === 405) {
+    // Cloudflare Workers AI 的 OpenAI 兼容端点没有 /models，改读它自己的目录接口
+    const workersAi = await probeWorkersAiCatalog(baseUrl, apiKey, timeoutMs, started);
+    if (workersAi) return workersAi;
     return {
       ...base,
       status: res.status,

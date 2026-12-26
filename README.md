@@ -101,9 +101,13 @@
 
 在「上游渠道」里新增渠道，厂商预设选 **Cloudflare Workers AI**，把 Base URL 里的
 `{ACCOUNT_ID}` 换成 Cloudflare 账户 ID，API Key 填带 Workers AI 权限的 API Token
-（不是 Global API Key）。模型名使用 `@cf/...` 形式；如果「获取模型」提示上游未提供
-`/models`，直接在「模型映射」里手写，例如 `{"llama":"@cf/meta/llama-3.1-8b-instruct"}`。
-它和普通 OpenAI 兼容渠道共用调度、熔断与计费，不需要额外绑定。
+（不是 Global API Key）。模型名使用 `@cf/...` 形式。
+
+Cloudflare 的 OpenAI 兼容端点本身不提供 `/v1/models`，所以「获取模型」会自动改读
+Cloudflare 的模型目录接口（`/accounts/{ACCOUNT_ID}/ai/models/search`）并过滤出文本生成 /
+向量模型。如果读取失败，先检查 API Token 是否有 Workers AI 权限；也可以直接在「模型映射」里
+手写，例如 `{"llama":"@cf/meta/llama-3.1-8b-instruct"}`。它和普通 OpenAI 兼容渠道共用调度、
+熔断与计费，不需要额外绑定。
 
 ---
 

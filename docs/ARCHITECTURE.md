@@ -164,7 +164,7 @@ client ──▶ index.ts (折叠 /v1 前缀)
 | POST | `/admin/api/auth/logout` | 会话 | 删除会话并清 Cookie |
 | GET | `/admin/api/auth/me` | 会话 | 返回 `site_name`，供界面渲染品牌 |
 | GET | `/admin/api/dashboard` | 会话 | 总览：区间汇总、日趋势、渠道 / 用户分布、最近明细 |
-| POST | `/admin/api/channels/probe` | 会话 | 用填入的地址与密钥探测上游 `/models` |
+| POST | `/admin/api/channels/probe` | 会话 | 用填入的地址与密钥探测上游 `/models`；Cloudflare Workers AI 的 OpenAI 兼容端点没有 `/models`，会自动改读其模型目录接口 |
 | GET/POST/PUT/DELETE | `/admin/api/channels[/:id]` | 会话 | 渠道 CRUD |
 | POST | `/admin/api/channels/:id/{status,reset,balance,test}` | 会话 | 启停 / 解除熔断 / 查余额 / 连通性测试 |
 | POST | `/admin/api/channels/balances/refresh` | 会话 | 批量刷新最久未查询的余额 |
@@ -464,8 +464,9 @@ wrangler d1 migrations apply DB --remote             # 升级表结构
 
 - **通用透传**：只实现 OpenAI 兼容协议；Anthropic 的 `/v1/messages` 等一律 404
 - **Workers AI 走 OpenAI 兼容端点**：没有单独的 Workers AI 适配器；渠道预设只是填入
-  `/accounts/{ACCOUNT_ID}/ai/v1` 的 Base URL 与 API Token。该端点不提供 `/models` 时，
-  需要手动填写模型映射（模型名形如 `@cf/...`）
+  `/accounts/{ACCOUNT_ID}/ai/v1` 的 Base URL 与 API Token。该端点不提供 `/models`，
+  探测会自动改读 Cloudflare 的 `/accounts/{ACCOUNT_ID}/ai/models/search`（只保留文本生成 /
+  向量模型）；目录接口也不可用时才需要手动填写模型映射（模型名形如 `@cf/...`）
 - **RPM 是软限**：内存计数，多 isolate 下会放大；要精确限流需引入 Durable Objects（本项目刻意不引入）
 - **预扣可能残留**：Worker 在预扣与结算之间被回收时，预扣金额会留在账上（由估算上限兜住）
 - **合并会损失维度**：折成一行后，旧数据在日期 / 模型 / 渠道 / 用户维度上不可再分

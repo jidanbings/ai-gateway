@@ -1213,7 +1213,7 @@ const PROVIDERS = [
   ] },
   { group: '聚合平台', items: [
     { name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', docs: 'https://openrouter.ai/docs', note: '聚合数百个模型；建议在「附加请求头」补充 HTTP-Referer 与 X-Title' },
-    { name: 'Cloudflare Workers AI', base: 'https://api.cloudflare.com/client/v4/accounts/{ACCOUNT_ID}/ai/v1', docs: 'https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/', note: 'OpenAI 兼容端点：把 {ACCOUNT_ID} 替换为你的 Cloudflare 账户 ID，API Key 填带 Workers AI 权限的 API Token（不是 Global API Key）。模型名用 @cf/... 形式；若「获取模型」提示未提供 /models，可在「模型映射」里手动填写，例如 {"llama":"@cf/meta/llama-3.1-8b-instruct"}' }
+    { name: 'Cloudflare Workers AI', base: 'https://api.cloudflare.com/client/v4/accounts/{ACCOUNT_ID}/ai/v1', docs: 'https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/', note: 'OpenAI 兼容端点：把 {ACCOUNT_ID} 替换为你的 Cloudflare 账户 ID，API Key 填带 Workers AI 权限的 API Token（不是 Global API Key）。模型名用 @cf/... 形式；「获取模型」会自动改读 Cloudflare 的模型目录，若读取失败请检查 Token 权限，也可在「模型映射」里手动填写，例如 {"llama":"@cf/meta/llama-3.1-8b-instruct"}' }
   ] },
   { group: '本地 / 自建', items: [
     { name: 'Ollama', base: 'http://localhost:11434/v1', docs: 'https://github.com/ollama/ollama/blob/main/docs/openai.md', note: '本地回环允许 http；密钥随意填（如 ollama）' },

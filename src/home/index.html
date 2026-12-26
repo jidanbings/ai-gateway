@@ -319,39 +319,69 @@
   .foot-inner { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
 
   dialog {
-    background:var(--surface); color:var(--fg); border:1px solid var(--border);
-    border-radius:var(--radius-lg); padding:0; width:min(430px,94vw); box-shadow:var(--shadow-lg);
+    background:var(--surface); color:var(--fg);
+    border:1px solid color-mix(in srgb, var(--border) 80%, transparent);
+    border-radius:24px; padding:0; width:min(440px,94vw);
+    max-height:calc(100dvh - 28px); overflow:auto;
+    box-shadow:0 32px 90px -24px rgba(15,23,42,.55), 0 2px 8px rgba(15,23,42,.08);
   }
-  dialog::backdrop { background:rgba(10,14,22,.55); backdrop-filter:blur(6px); }
-  dialog[open] { animation:dlg-in .2s var(--ease); }
-  @keyframes dlg-in { from { opacity:0; transform:translateY(10px) scale(.985); } to { opacity:1; transform:none; } }
-  .dlg-head { padding:16px 20px; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:12px; }
-  .dlg-head h3 { margin:0; font-size:15.5px; font-weight:650; }
-  .dlg-body { padding:18px 20px; }
-  .dlg-foot { padding:15px 20px; border-top:1px solid var(--border); display:flex; gap:9px; justify-content:flex-end; align-items:center; }
-  .spacer { flex:1; }
-  .field { margin-bottom:13px; }
-  .field label { display:block; font-size:12.5px; font-weight:600; margin-bottom:6px; }
-  .input-wrap { position:relative; }
-  .input-wrap input { padding-right:78px; }
-  .input-wrap input, .dlg-body input {
-    font:inherit; font-size:13px; color:var(--fg); background:var(--surface);
-    border:1.5px solid var(--border-strong); border-radius:11px; padding:9px 11px; width:100%;
-    transition:border-color .15s var(--ease), box-shadow .15s var(--ease);
+  dialog::backdrop { background:rgba(10,14,22,.55); backdrop-filter:blur(8px); }
+  dialog[open] { animation:dlg-in .22s var(--ease); }
+  @keyframes dlg-in { from { opacity:0; transform:translateY(12px) scale(.98); } to { opacity:1; transform:none; } }
+  .login-hero {
+    position:relative; overflow:hidden; padding:22px 22px 18px;
+    background:
+      radial-gradient(420px 180px at 100% 0%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 70%),
+      linear-gradient(180deg, color-mix(in srgb, var(--accent) 7%, var(--surface)), var(--surface));
+    border-bottom:1px solid var(--border);
   }
-  .dlg-body .input-wrap input { padding-right:78px; }
-  .dlg-body input:hover { border-color:var(--fg-dim); }
-  .dlg-body input:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 4px var(--accent-soft); }
-  .pw-toggle {
-    position:absolute; right:5px; top:50%; transform:translateY(-50%);
-    z-index:2; min-width:54px; height:34px; padding:0 11px;
-    border:1px solid var(--border); background:var(--surface-2); color:var(--fg-muted);
-    font-size:12px; font-weight:600; border-radius:9px; line-height:1;
+  .login-hero::after {
+    content:""; position:absolute; right:-40px; top:-70px; width:170px; height:170px; border-radius:50%;
+    background:radial-gradient(circle at 30% 30%, color-mix(in srgb, var(--accent-2) 26%, transparent), transparent 65%);
+    pointer-events:none;
   }
-  .pw-toggle:hover:not(:disabled) { color:var(--accent); background:var(--accent-tint); border-color:color-mix(in srgb, var(--accent) 28%, transparent); }
+  .login-brand { display:flex; align-items:center; gap:11px; padding-right:42px; position:relative; z-index:1; }
+  .login-brand .brand-mark { width:40px; height:40px; border-radius:12px; font-size:14px; }
+  .login-kicker { font-size:10px; font-weight:700; letter-spacing:.14em; color:var(--accent); text-transform:uppercase; line-height:1.3; }
+  .login-hero h3 { margin:2px 0 0; font-size:19px; font-weight:750; letter-spacing:-.01em; line-height:1.3; }
+  .login-sub { position:relative; z-index:1; margin:13px 0 0; color:var(--fg-muted); font-size:12.5px; line-height:1.6; }
+  .login-sub code { background:var(--surface-3); padding:1px 5px; border-radius:5px; font-size:.92em; }
+  .modal-x {
+    position:absolute; right:14px; top:14px; z-index:2;
+    width:34px; height:34px; padding:0; border:1px solid var(--border);
+    background:color-mix(in srgb, var(--surface) 72%, transparent); color:var(--fg-muted);
+    border-radius:999px; display:grid; place-items:center;
+  }
+  .modal-x:hover:not(:disabled) { color:var(--fg); background:var(--surface); border-color:var(--border-strong); }
+  .dlg-body { padding:20px 22px 22px; }
+  .login-field { margin-bottom:14px; }
+  .login-field label { display:block; font-size:12px; font-weight:650; color:var(--fg); margin-bottom:7px; }
+  .login-input { position:relative; }
+  .login-input input {
+    font:inherit; font-size:14px; color:var(--fg); background:var(--surface-2);
+    border:1.5px solid var(--border-strong); border-radius:13px; padding:0 48px 0 41px;
+    width:100%; height:46px;
+    transition:border-color .15s var(--ease), box-shadow .15s var(--ease), background .15s var(--ease);
+  }
+  .login-input input:hover { border-color:var(--fg-dim); }
+  .login-input input:focus { outline:none; border-color:var(--accent); background:var(--surface); box-shadow:0 0 0 4px var(--accent-soft); }
+  .login-input-icon { position:absolute; left:13px; top:50%; transform:translateY(-50%); display:inline-flex; color:var(--fg-dim); pointer-events:none; }
+  .eye-btn {
+    position:absolute; right:6px; top:50%; transform:translateY(-50%); z-index:1;
+    width:36px; height:36px; padding:0; border:0; background:transparent; color:var(--fg-muted);
+    border-radius:10px; display:grid; place-items:center;
+  }
+  .eye-btn:hover:not(:disabled) { background:var(--accent-tint); color:var(--accent); }
+  .eye-btn svg { width:19px; height:19px; }
+  .eye-btn .eye-off { display:none; }
+  .eye-btn[aria-pressed="true"] .eye-open { display:none; }
+  .eye-btn[aria-pressed="true"] .eye-off { display:block; }
+  .login-submit { width:100%; height:44px; font-size:14px; border-radius:13px; margin-top:2px; }
+  .login-cancel { width:100%; margin-top:8px; border:0; background:transparent; color:var(--fg-muted); font-size:12.5px; padding:7px; }
+  .login-cancel:hover:not(:disabled) { background:transparent; color:var(--fg); text-decoration:underline; }
   .login-err, .login-msg {
     color:var(--err); background:var(--err-soft); border:1px solid color-mix(in srgb, var(--err) 28%, transparent);
-    padding:9px 11px; border-radius:10px; font-size:12px; line-height:1.5; margin-top:4px;
+    padding:10px 12px; border-radius:11px; font-size:12px; line-height:1.55; margin-bottom:12px;
   }
   .login-msg { color:var(--warn); background:var(--warn-soft); border-color:color-mix(in srgb, var(--warn) 30%, transparent); }
   .login-msg code { background:transparent; color:var(--fg); font-size:.96em; }
@@ -396,7 +426,7 @@
     .section-head { align-items:flex-start; }
     .model-search { flex:1 1 100%; }
     .foot { margin-top:34px; }
-    .dlg-body, .dlg-head, .dlg-foot { padding-left:16px; padding-right:16px; }
+    .dlg-body, .login-hero { padding-left:18px; padding-right:18px; }
   }
   @media (max-width:420px) {
     .stats { grid-template-columns:minmax(0,1fr); }
@@ -583,26 +613,37 @@
 </footer>
 
 <dialog id="modal" aria-labelledby="loginTitle">
-  <div class="dlg-head">
-    <h3 id="loginTitle">管理后台登录</h3>
-    <div class="spacer"></div>
-    <button class="ghost" type="button" id="modalClose" title="关闭" aria-label="关闭" style="padding:5px 9px">✕</button>
+  <div class="login-hero">
+    <div class="login-brand">
+      <span class="brand-mark" aria-hidden="true">AI</span>
+      <div>
+        <div class="login-kicker">Admin Console</div>
+        <h3 id="loginTitle">登录管理后台</h3>
+      </div>
+    </div>
+    <button class="modal-x" type="button" id="modalClose" title="关闭" aria-label="关闭">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+    <p class="login-sub">使用 Cloudflare Secret 中的 <code>ADMIN_TOKEN</code> 登录，管理渠道、模型、密钥与用量。</p>
   </div>
   <div class="dlg-body">
-    <div class="field">
+    <div class="login-field">
       <label for="token">管理令牌</label>
-      <div class="input-wrap">
-        <input id="token" type="password" autocomplete="current-password" placeholder="请输入管理令牌">
-        <button type="button" class="pw-toggle" id="pwToggle" aria-label="显示令牌" aria-pressed="false" title="显示/隐藏令牌">显示</button>
+      <div class="login-input">
+        <span class="login-input-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+        </span>
+        <input id="token" type="password" autocomplete="current-password" placeholder="输入管理令牌">
+        <button type="button" class="eye-btn" id="pwToggle" aria-label="显示令牌" aria-pressed="false" title="显示令牌">
+          <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+          <svg class="eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.1A10.5 10.5 0 0 1 12 5c6.5 0 10 7 10 7a17.4 17.4 0 0 1-3.1 4.2M6.1 6.1A17.4 17.4 0 0 0 2 12s3.5 7 10 7c1.4 0 2.7-.3 3.9-.8"/></svg>
+        </button>
       </div>
     </div>
     <div class="login-msg hidden" id="loginMsg"></div>
     <div class="login-err hidden" id="loginErr"></div>
-  </div>
-  <div class="dlg-foot">
-    <div class="spacer"></div>
-    <button class="ghost" type="button" id="dlgCancel">取消</button>
-    <button class="primary" type="button" id="loginBtn">登录</button>
+    <button class="primary login-submit" type="button" id="loginBtn">登录</button>
+    <button class="ghost login-cancel" type="button" id="dlgCancel">取消</button>
   </div>
 </dialog>
 
@@ -916,9 +957,9 @@
     hideMsg();
     tokenInput.value = '';
     tokenInput.type = 'password';
-    pwToggle.textContent = '显示';
     pwToggle.setAttribute('aria-label', '显示令牌');
     pwToggle.setAttribute('aria-pressed', 'false');
+    pwToggle.setAttribute('title', '显示令牌');
     loginBtn.disabled = false;
     loginBtn.textContent = '登录';
     if (!modal.open) modal.showModal();
@@ -983,9 +1024,9 @@
       e.stopPropagation();
       var showing = tokenInput.type === 'password';
       tokenInput.type = showing ? 'text' : 'password';
-      pwToggle.textContent = showing ? '隐藏' : '显示';
       pwToggle.setAttribute('aria-label', showing ? '隐藏令牌' : '显示令牌');
       pwToggle.setAttribute('aria-pressed', showing ? 'true' : 'false');
+      pwToggle.setAttribute('title', showing ? '隐藏令牌' : '显示令牌');
     });
   }
   if (tokenInput) tokenInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') doLogin(); });
