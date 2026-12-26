@@ -47,7 +47,7 @@ AI 中转站是一个**单 Worker + 单 D1** 的聚合网关：
                         │    ├─ /v1/*        鉴权 → 白名单 → 选路 → 转发 → 结算             │
   管理员浏览器 ─Cookie─▶│    ├─ /admin/api/* 管理 JSON API                                │
                         │    ├─ /admin*      内联 HTML 单页                                │
-                        │    └─ /            公开首页（站点名称来自 D1）                    │
+                        │    └─ /            公开首页（站点名称 + 可服务模型来自 D1）      │
                         └──────────────┬──────────────────────────────┬──────────────────┘
                                        │ D1 绑定 env.DB                │ fetch (https)
                                        ▼                               ▼
@@ -68,10 +68,12 @@ src/
   index.ts          路由挂载、重复 /v1 前缀折叠、CORS、未匹配路径的 404、测试端点（构建期决定）
   types.ts          Env 绑定与行类型（UserRow / ApiKeyRow / ChannelRow / ModelRow / UsageEntry）
   modules.d.ts      *.html 模块与 __TEST_ENDPOINTS__ 的类型声明
-  home/index.html   公开首页（品牌名、示例用 __ORIGIN__ / __SITE_NAME__ 占位符，请求时替换）
+  home/index.html   公开首页（品牌、快速接入示例、动态模型目录；请求时注入 __ORIGIN__ /
+                    __SITE_NAME__ / __HOME_DATA__）
   admin/index.html  管理界面（单页 + 内联脚本，约 3000 行，全部内联，零外部依赖）
   lib/
     bootstrap.ts    密钥状态检查（checkSecrets）：缺哪个 Secret、主密钥是否与库中数据匹配
+    catalog.ts      可服务模型目录（/v1/models 与首页共用同一份口径）
     crypto.ts       randomToken / sha256Hex / timingSafeEqual / AES-256-GCM encrypt·decrypt
     db.ts           all / first / run / batch / paginate / recordUsage / getSetting / setSetting
     auth.ts         下游 Key 解析与校验、额度检查、原子预扣 reserveQuota
@@ -136,11 +138,26 @@ client ──▶ index.ts (折叠 /v1 前缀)
 不限额度时 `unlimited: true` 且 `balance` 给一个大数。同时给出 DeepSeek 风格的
 `balance_infos`，兼容按该口径解析的工具。
 
+### 4.4 公开首页
+
+`GET /` 不鉴权，服务端做两件事：
+
+1. 读 `settings.site_name` 与 `listPublicModels()`（与 `/v1/models` 同一口径：已启用且当前至少
+   有一个启用渠道能服务；存在 `allow_all_models` 渠道时不过滤）。读失败时分别退化为默认名
+   与空目录，登录入口不受影响。
+2. 把 `origin / siteName / models` 作为 JSON 嵌进 `__HOME_DATA__`，并替换 `__ORIGIN__` /
+   `__SITE_NAME__`。三个占位符用一次正则替换，避免替换进去的值被再次扫描；JSON 里的
+   `< > &` 与行分隔符转成 Unicode 转义，防止模型名 / 描述提前闭合 `<script>`。
+
+浏览器端只用 `textContent` 渲染模型名、描述与价格，并提供搜索、代码示例切换、复制与
+主题切换。首页不请求 `/admin/api/auth/me`，登录仍走 `/admin/api/auth/login`；已登录访问
+首页也停留在首页，不会自动跳转管理后台。
+
 ## 5. 路由表
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
-| GET | `/` | — | 公开首页，注入站点名称与实际 origin |
+| GET | `/` | — | 公开首页，注入站点名称、实际 origin 与可服务模型目录（`__HOME_DATA__`） |
 | GET | `/healthz` | — | `{ ok: true, ts }` |
 | GET | `/admin`, `/admin/*` | 会话 | 未登录 302 回 `/`；已登录返回内联 HTML（`no-store`） |
 | POST | `/admin/api/auth/login` | 令牌 | 常量时间比较，失败按 IP 限流 |
@@ -393,6 +410,8 @@ UPDATE api_keys SET used_usd += delta, last_used_at = ?   1 行（两者合并�
 - 免费版硬上限（2026-09-01 起强制执行）：10 万写/天、500 万读/天、单库 500 MB
 - 读配额大头是**管理页聚合查询**（概览一次加载扫 7 天明细），不是代理路径；
   因此「合并历史数据」默认折 2 天前的明细
+- 公开首页每次加载读站点名称 + 可服务模型目录（模型与渠道映射共 2~3 行读），与 `/v1/models`
+  共用 `lib/catalog.ts` 的口径
 - CPU：等上游是 wall time 不计 CPU；真正的 CPU 成本在鉴权、改写请求体、读流计费。
   12 MB 请求体约 146 ms CPU，1M 上下文（约 4 MB）约 50 ms
 - 优化点：候选渠道在 SQL 侧过滤、`last_used_at` 节流、零费用请求不写额度、
@@ -444,6 +463,9 @@ wrangler d1 migrations apply DB --remote             # 升级表结构
 ## 16. 设计取舍与已知限制
 
 - **通用透传**：只实现 OpenAI 兼容协议；Anthropic 的 `/v1/messages` 等一律 404
+- **Workers AI 走 OpenAI 兼容端点**：没有单独的 Workers AI 适配器；渠道预设只是填入
+  `/accounts/{ACCOUNT_ID}/ai/v1` 的 Base URL 与 API Token。该端点不提供 `/models` 时，
+  需要手动填写模型映射（模型名形如 `@cf/...`）
 - **RPM 是软限**：内存计数，多 isolate 下会放大；要精确限流需引入 Durable Objects（本项目刻意不引入）
 - **预扣可能残留**：Worker 在预扣与结算之间被回收时，预扣金额会留在账上（由估算上限兜住）
 - **合并会损失维度**：折成一行后，旧数据在日期 / 模型 / 渠道 / 用户维度上不可再分

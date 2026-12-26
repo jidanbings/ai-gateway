@@ -1,6 +1,6 @@
 # AI Gateway
 
-跑在 Cloudflare Workers 上的 AI 聚合网关：把多个 OpenAI 兼容上游聚合成一个入口，对外提供标准 OpenAI 协议，自带多用户密钥、精确计费、额度控制和可视化管理后台。
+跑在 Cloudflare Workers 上的 AI 聚合网关：把多个 OpenAI 兼容上游（包括 Cloudflare Workers AI 的 OpenAI 兼容端点）聚合成一个入口，对外提供标准 OpenAI 协议，自带多用户密钥、精确计费、额度控制和可视化管理后台。
 
 ## 🚀 部署
 
@@ -46,6 +46,7 @@
 
 - **OpenAI 兼容**：`/v1/chat/completions`、`/v1/completions`、`/v1/embeddings`、`/v1/moderations`、`/v1/models`，客户端只需改 `base_url`
 - **多上游 + 25 家预设**：一个适配器覆盖所有 OpenAI 兼容平台，填地址和 Key 就能用
+- **Cloudflare Workers AI**：内置「Cloudflare Workers AI」预设，走其 OpenAI 兼容端点（`/accounts/{ACCOUNT_ID}/ai/v1`）；填账户 ID 与 API Token 即可，无需单独适配器
 - **调度与容灾**：优先级 + 加权随机；失败自动换渠道；上游鉴权失效 / 欠费 / 限流按响应体识别并冷却；连续失败熔断
 - **精确计费**：优先用上游 `usage`，流式自动注入 `include_usage`；缺失时按字符估算并标记；缓存命中单独计价
 - **多用户**：用户 → 密钥两级，各自独立的额度 / RPM / 有效期；额度原子预扣，并发也扣不穿
@@ -95,6 +96,14 @@
 **渠道提示「密钥无法解密」**
 
 `ENCRYPTION_KEY` 被换过了。改回最初的值即可；实在找不回，就逐个渠道重新保存一次 API Key。
+
+**Cloudflare Workers AI 怎么接？**
+
+在「上游渠道」里新增渠道，厂商预设选 **Cloudflare Workers AI**，把 Base URL 里的
+`{ACCOUNT_ID}` 换成 Cloudflare 账户 ID，API Key 填带 Workers AI 权限的 API Token
+（不是 Global API Key）。模型名使用 `@cf/...` 形式；如果「获取模型」提示上游未提供
+`/models`，直接在「模型映射」里手写，例如 `{"llama":"@cf/meta/llama-3.1-8b-instruct"}`。
+它和普通 OpenAI 兼容渠道共用调度、熔断与计费，不需要额外绑定。
 
 ---
 

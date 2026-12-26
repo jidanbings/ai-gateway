@@ -18,6 +18,7 @@ import adminHtml from './admin/index.html';
 import homeHtml from './home/index.html';
 import { requireAdmin } from './lib/adminAuth.js';
 import { DEFAULT_SITE_NAME, checkSecrets } from './lib/bootstrap.js';
+import { listPublicModels } from './lib/catalog.js';
 import { getSetting } from './lib/db.js';
 import { apiErrorPayload, renderSetupPage } from './lib/setup.js';
 import { errorResponse } from './lib/errors.js';
@@ -212,12 +213,6 @@ app.get('/admin/*', async (c) => {
   });
 });
 
-// 公开首页：不再自动跳转管理后台
-// 示例里的域名按请求实际域名渲染：同一份代码部署在多个账号，写死会把别人的实例指向我们
-const HOME_ORIGIN_PLACEHOLDER = '__ORIGIN__';
-const SITE_NAME_PLACEHOLDER = '__SITE_NAME__';
-const renderHome = (origin: string) => homeHtml.replaceAll(HOME_ORIGIN_PLACEHOLDER, origin);
-
 /** 站点名称要原样插进 HTML，先转义 */
 const escapeHtml = (s: string) =>
   s
@@ -228,20 +223,48 @@ const escapeHtml = (s: string) =>
     .replace(/'/g, '&#39;');
 
 /**
- * 首页同时告诉访客「这是谁的站」：站点名称存在 D1 的 settings 表里（默认 AI 中转站）。
- * 库还没迁移时照样能打开首页 —— 只显示默认名，不让登录入口跟着挂掉。
+ * 把数据安全地嵌进 <script type="application/json">。
+ *
+ * 模型名、描述都是管理员在后台填的，可能包含 </script> 之类的序列；把 < > & 与
+ * 行分隔符转成 Unicode 转义后，JSON.parse 仍能得到原值，但 HTML 解析器不会提前
+ * 结束脚本块。
  */
-app.get('/', async (c) => {
-  let siteName: string | null = null;
-  try {
-    siteName = await getSetting(c.env.DB, 'site_name');
-  } catch {
-    siteName = null;
-  }
+const jsonForScript = (value: unknown): string =>
+  JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
 
-  const html = renderHome(new URL(c.req.url).origin).replaceAll(
-    SITE_NAME_PLACEHOLDER,
-    escapeHtml(siteName || DEFAULT_SITE_NAME),
+// 公开首页：不再自动跳转管理后台
+// 示例里的域名按请求实际域名渲染：同一份代码部署在多个账号，写死会把别人的实例指向我们
+app.get('/', async (c) => {
+  const origin = new URL(c.req.url).origin;
+
+  // 站点名称存在 D1 的 settings 表里（默认 AI 中转站）；模型目录与 /v1/models 同口径。
+  // 任何一项读不到都不影响首页打开：退化为默认名 / 空目录，登录入口照常可用。
+  const [siteName, models] = await Promise.all([
+    getSetting(c.env.DB, 'site_name').catch(() => null),
+    listPublicModels(c.env).catch(() => []),
+  ]);
+  const displayName = siteName || DEFAULT_SITE_NAME;
+
+  const homeData = {
+    origin,
+    siteName: displayName,
+    models,
+  };
+
+  // 一次替换全部占位符：替换进去的值（例如模型描述）不会被再次扫描，
+  // 避免描述里恰好出现 __ORIGIN__ 之类文本时被二次替换。
+  const placeholders: Record<string, string> = {
+    ORIGIN: escapeHtml(origin),
+    SITE_NAME: escapeHtml(displayName),
+    HOME_DATA: jsonForScript(homeData),
+  };
+  const html = homeHtml.replace(/__(ORIGIN|SITE_NAME|HOME_DATA)__/g, (_, key: string) =>
+    placeholders[key] ?? '',
   );
   return c.html(html, 200, {
     'cache-control': 'no-store',

@@ -14,7 +14,8 @@ import {
   estimateTokensFromBody,
   type TokenUsage,
 } from '../lib/billing.js';
-import { all, first, getModel, recordUsage } from '../lib/db.js';
+import { listServableModels } from '../lib/catalog.js';
+import { getModel, recordUsage } from '../lib/db.js';
 import { ApiError, badRequest, errorResponse, notFound } from '../lib/errors.js';
 import { proxyRequest } from '../lib/upstream.js';
 import type { Env, ModelRow, UsageEntry } from '../types.js';
@@ -34,19 +35,8 @@ export async function handleModels(request: Request, env: Env): Promise<Response
   const auth = await authenticate(request, env);
   void auth;
 
-  const models = await all<ModelRow>(
-    env.DB.prepare('SELECT * FROM models WHERE enabled = 1 ORDER BY id ASC'),
-  );
-
-  /*
-   * 只列出「当前至少有一个启用渠道能服务」的模型。
-   *
-   * 否则调用方会在列表里看到一个没有任何渠道映射的模型，选中后才收到
-   * 「没有可用渠道支持模型」——列表结构与真实可调用能力不一致。
-   * 只要存在 allow_all_models 的启用渠道，就等于全部模型都能透传。
-   */
-  const servable = await servableModels(env);
-  const visible = servable ? models.filter((m) => servable.has(m.id)) : models;
+  // 只列出「当前至少有一个启用渠道能服务」的模型；首页复用同一份口径。
+  const visible = await listServableModels(env);
 
   return Response.json({
     object: 'list',
@@ -68,30 +58,6 @@ export async function handleModels(request: Request, env: Env): Promise<Response
       },
     })),
   });
-}
-
-/**
- * 当前可服务的模型集合。
- *
- * 返回 null 表示「全部模型都可服务」（存在 allow_all_models 的启用渠道）。
- */
-async function servableModels(env: Env): Promise<Set<string> | null> {
-  const anyAll = await first<{ n: number }>(
-    env.DB.prepare(
-      "SELECT COUNT(*) AS n FROM channels WHERE status = 'enabled' AND allow_all_models = 1",
-    ),
-  );
-  if ((anyAll?.n ?? 0) > 0) return null;
-
-  const rows = await all<{ model: string }>(
-    env.DB.prepare(
-      `SELECT DISTINCT cm.model AS model
-         FROM channel_models cm
-         JOIN channels c ON c.id = cm.channel_id
-        WHERE c.status = 'enabled'`,
-    ),
-  );
-  return new Set(rows.map((r) => r.model));
 }
 
 /**

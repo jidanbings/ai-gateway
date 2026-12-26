@@ -429,6 +429,14 @@ function assertUpstreamUrl(baseUrl: string, allowInsecure = false): void {
   } catch {
     throw badRequest('base_url 不是合法 URL', 'base_url');
   }
+  // Cloudflare Workers AI 预设里带 {ACCOUNT_ID} 占位符：忘记替换时直接给出可操作的提示，
+  // 而不是等真正转发时才发现地址不可用。
+  if (baseUrl.includes('{ACCOUNT_ID}')) {
+    throw badRequest(
+      '请把 Base URL 中的 {ACCOUNT_ID} 替换为你的 Cloudflare 账户 ID',
+      'base_url',
+    );
+  }
   if (parsed.protocol === 'https:') return;
   if (parsed.protocol === 'http:' && (isPrivateHost(parsed.hostname) || allowInsecure)) return;
   throw badRequest(
